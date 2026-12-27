@@ -144,12 +144,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 17063,
+                  "duration": 20688,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-27T07:26:07.650Z",
+                  "startTime": "2026-12-27T07:30:16.915Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -159,7 +159,7 @@
           ],
           "id": "3bd26b923e159664f17e-ef9d26638bb4bbd5fb9f",
           "file": "social.spec.ts",
-          "line": 78,
+          "line": 71,
           "column": 1
         }
       ]
@@ -167,8 +167,8 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-27T07:26:06.557Z",
-    "duration": 18479.883,
+    "startTime": "2026-12-27T07:30:15.770Z",
+    "duration": 22114.539,
     "expected": 1,
     "skipped": 0,
     "unexpected": 0,

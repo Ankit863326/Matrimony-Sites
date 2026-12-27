@@ -11,7 +11,7 @@
 | Accessibility/readability | PASS — serious/critical axe checks passed; responsive screenshots and body text sizing verified at both widths. |
 | Automated checks | PASS — `npm test`, `npm run lint`, `npm run build`, and separate Playwright app/social suites passed. |
 | Atlas and Phase 2 workflows | BLOCKED — causes and manual steps are listed below and in `docs/LIVE_FIX_TASKS.md`. |
-| Local commit | PASS — `912a956` created inside this app folder. |
+| Local commit | PASS — changes are committed inside this app folder. |
 
 No tested, implemented workflow remains failing. Live registration used randomly generated fictional identities and local MongoDB database `lovely_friendship_Club`; Atlas was not used.
 
@@ -60,8 +60,8 @@ Run the Playwright suites separately with a fresh API process between them becau
 - Unit tests: backend 9 passed; frontend 1 passed.
 - Lint and build: all three workspaces passed.
 - Browser/accessibility suite: 5 passed, 1 intentionally skipped (stateful auth is run once), at mobile and desktop projects.
-- Multi-member social suite: 1 passed at desktop width.
+- Multi-member social suite: 1 passed at desktop width; the test requests deletion for each fictional member account it creates.
 
 ## Commit
 
-Local commit: `912a956` (`Test and polish Lovely Friendship Club`).
+Local commits are recorded in this app folder's Git history.

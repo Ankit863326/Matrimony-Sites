@@ -43,13 +43,6 @@ async function login(page: Page, account: MemberAccount): Promise<void> {
   await expect(page.getByRole("heading", { name: "Your space, on your terms." })).toBeVisible();
 }
 
-async function signOut(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "My space" }).click();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Meet thoughtful friends in your city, at your own pace." })).toBeVisible();
-}
-
 async function findMember(page: Page, city: string, name: string) {
   await page.goto("/#discover");
   await page.getByRole("textbox", { name: "City" }).fill(city);
@@ -90,9 +83,7 @@ test("friend requests, notifications, reporting, blocking and account privacy", 
 
   const riya = await createMember(page, "Riya", "Pune");
   await page.screenshot({ path: testInfo.outputPath("member-profile.png"), fullPage: true });
-  await signOut(page);
   const meera = await createMember(page, "Meera", "Jaipur");
-  await signOut(page);
 
   await login(page, riya);
   const meeraCard = await findMember(page, meera.city, meera.name);
@@ -101,7 +92,6 @@ test("friend requests, notifications, reporting, blocking and account privacy", 
   await meeraCard.getByRole("button", { name: "Send a request" }).click();
   expect((await requestToMeera).status()).toBe(201);
   await expect(page.locator(".toast.good")).toContainText("Request sent to Meera.");
-  await signOut(page);
 
   await login(page, meera);
   await page.getByRole("button", { name: "Notifications" }).click();
@@ -116,21 +106,17 @@ test("friend requests, notifications, reporting, blocking and account privacy", 
   await page.screenshot({ path: testInfo.outputPath("member-requests.png"), fullPage: true });
   await requestFromRiya.getByRole("button", { name: "Accept" }).click();
   await expect(page.locator(".toast.good")).toContainText("Friendship request accepted.");
-  await signOut(page);
 
-  await login(page, meera);
   const riyaCard = await findMember(page, riya.city, riya.name);
   const requestToRiya = page.waitForResponse((response) => response.url().endsWith("/friendship-requests") && response.request().method() === "POST");
   await riyaCard.getByRole("button", { name: "Send a request" }).click();
   expect((await requestToRiya).status()).toBe(201);
-  await signOut(page);
 
   const tara = await createMember(page, "Tara", "Indore");
   const riyaCardForTara = await findMember(page, riya.city, riya.name);
   const requestFromTara = page.waitForResponse((response) => response.url().endsWith("/friendship-requests") && response.request().method() === "POST");
   await riyaCardForTara.getByRole("button", { name: "Send a request" }).click();
   expect((await requestFromTara).status()).toBe(201);
-  await signOut(page);
   await login(page, riya);
 
   await page.getByRole("button", { name: "Friendship requests" }).click();
@@ -156,5 +142,9 @@ test("friend requests, notifications, reporting, blocking and account privacy", 
   await requestDeletion(page, riya.password);
   expect((await page.context().cookies()).some((cookie) => cookie.name === "refreshToken")).toBe(false);
 
+  await login(page, meera);
+  await requestDeletion(page, meera.password);
+  await login(page, tara);
+  await requestDeletion(page, tara.password);
   expect(apiFailures).toEqual([]);
 });

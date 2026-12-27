@@ -4,12 +4,12 @@ Mode A: terminal and browser available.
 
 - [x] F1 Clean start: API, customer app and admin run on ports 5000, 5173 and 5174; direct and proxied status checks returned HTTP 200 with local MongoDB connected.
 - [x] F2 Registration and account access: browser-tested Indian mobile registration, OTP verification, login, refresh after reload, logout, forgot-password and password reset; phone/DOB/password validation covered.
-- [ ] F3 Function sweep: public navigation, member profile/photo/support/deletion, friendship requests, notifications, reporting and blocking passed; missing Phase 2 and Atlas items are listed under Blocked.
+- [ ] F3 Function sweep: public navigation, member profile/photo/support/deletion, friendship requests, notifications, reporting and blocking passed at the covered viewports; the social test now requests deletion of every fictional account it creates. Missing Phase 2 and Atlas items remain listed under Blocked.
 - [x] F4 Home page: added bilingual real-meetings/privacy content, dynamic coordination fee and required security statement; no "100%" text in app source.
 - [x] F5 Readability/accessibility: responsive page and panel screenshots, 16px mobile/17px desktop body checks, focus/tap-target styles and serious/critical axe checks passed at 390px and 1280px.
 - [x] F6 Visual polish: consistent serif/sans typography, Lucide icons, clearer fictional-profile and safety copy, simplified effects and consistent controls/states.
 - [x] F7 Automated checks: backend/frontend tests (9 + 1), all workspace lint/build checks and separated Playwright app/social suites passed.
-- [x] F8 Report and local commit: status, commands, ports and environment variable names are documented; local commit `912a956` created.
+- [x] F8 Report and local commit: status, commands, ports and environment variable names are documented; changes are committed locally.
 
 ## Blocked
 
