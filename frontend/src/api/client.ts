@@ -7,8 +7,14 @@ export class ApiError extends Error {
 
 async function csrf(): Promise<string> {
   if (csrfToken) return csrfToken;
-  const response = await fetch(`${apiBase}/auth/csrf`, { credentials: "include" });
-  if (!response.ok) throw new ApiError("Could not establish a secure session.");
+  let response: Response;
+  try {
+    response = await fetch(`${apiBase}/auth/csrf`, { credentials: "include" });
+  } catch {
+    throw new ApiError("The sign-in service is unavailable. Please try again shortly.", "NETWORK_ERROR");
+  }
+  if (!response.ok)
+    throw new ApiError("The sign-in service is unavailable. Please try again shortly.", "SERVER_UNAVAILABLE");
   const data = await response.json() as { csrfToken: string }; csrfToken = data.csrfToken; return csrfToken;
 }
 
@@ -20,8 +26,16 @@ export async function api<T>(path: string, options: RequestInit = {}, token?: st
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (options.body && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
   let response: Response;
-  try { response = await fetch(`${apiBase}${path}`, { ...options, headers, credentials: "include" }); } catch { throw new ApiError("We could not reach the service. Please try again shortly.", "NETWORK_ERROR"); }
+  try { response = await fetch(`${apiBase}${path}`, { ...options, headers, credentials: "include" }); } catch { throw new ApiError("The service is unavailable. Please try again shortly.", "NETWORK_ERROR"); }
   const data = await response.json().catch(() => ({})) as { error?: string; code?: string; details?: Record<string, unknown> } & T;
-  if (!response.ok) throw new ApiError(data.error || "Something went wrong.", data.code, data.details);
+  if (!response.ok) {
+    if (response.status >= 500)
+      throw new ApiError(
+        data.error || "The service is unavailable. Please try again shortly.",
+        data.code || "SERVER_UNAVAILABLE",
+        data.details,
+      );
+    throw new ApiError(data.error || "Something went wrong.", data.code, data.details);
+  }
   return data;
 }

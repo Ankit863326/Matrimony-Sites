@@ -138,9 +138,54 @@ function Register({ onRoute, setToken, lang, notify }: { onRoute: (route: string
 function Login({ onRoute, setToken, notify, initialReset = false }: { onRoute: (route: string) => void; setToken: (token: string) => void; notify: (text: string, tone?: "good" | "bad") => void; initialReset?: boolean }) {
   const resetParams = new URLSearchParams(location.hash.split("?")[1] || "");
   const [loading, setLoading] = useState(false); const [forgot, setForgot] = useState(initialReset); const [resetOtp, setResetOtp] = useState(resetParams.get("code") || ""); const [identity, setIdentity] = useState(resetParams.get("identity") || "");
-  const login = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const form = new FormData(event.currentTarget); setLoading(true); try { const data = await api<{ accessToken: string }>("/auth/login", { method: "POST", body: JSON.stringify({ identity: form.get("identity"), password: form.get("password") }) }); setToken(data.accessToken); notify("Welcome back."); onRoute("panel"); } catch (error) { notify(error instanceof Error ? error.message : "Could not sign in.", "bad"); } finally { setLoading(false); } };
+  const [verificationEmail, setVerificationEmail] = useState<string | null>(null); const [unverifiedMobile, setUnverifiedMobile] = useState(false); const [resendingVerification, setResendingVerification] = useState(false);
+  const login = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const submittedIdentity = String(form.get("identity")).trim();
+    setLoading(true);
+    try {
+      const data = await api<{ accessToken: string }>("/auth/login", { method: "POST", body: JSON.stringify({ identity: submittedIdentity, password: form.get("password") }) });
+      await api("/me", {}, data.accessToken);
+      setToken(data.accessToken);
+      notify("Welcome back.");
+      onRoute("panel");
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "ACCOUNT_UNVERIFIED") {
+        if (submittedIdentity.includes("@")) setVerificationEmail(submittedIdentity.toLowerCase());
+        else setUnverifiedMobile(true);
+      }
+      notify(error instanceof Error ? error.message : "Could not sign in.", "bad");
+    } finally { setLoading(false); }
+  };
   const requestReset = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const email = String(new FormData(event.currentTarget).get("identity")); try { await api("/auth/forgot-password", { method: "POST", body: JSON.stringify({ identity: email }) }); setIdentity(email); setResetOtp(""); notify("If the account exists, a reset email has been sent."); } catch (error) { notify(error instanceof Error ? error.message : "Could not request reset.", "bad"); } };
   const reset = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const form = new FormData(event.currentTarget); try { await api("/auth/reset-password", { method: "POST", body: JSON.stringify({ identity, code: form.get("code"), password: form.get("password") }) }); notify("Password updated. Sign in with your new password."); setForgot(false); } catch (error) { notify(error instanceof Error ? error.message : "Could not reset password.", "bad"); } };
+  const requestVerification = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const email = String(new FormData(event.currentTarget).get("email")).trim().toLowerCase();
+    setResendingVerification(true);
+    try {
+      await api("/auth/request-verification", { method: "POST", body: JSON.stringify({ identity: email }) });
+      setVerificationEmail(email);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Could not request a verification email.", "bad");
+    } finally { setResendingVerification(false); }
+  };
+  const verifyEmail = async (code: string) => {
+    if (!verificationEmail) return;
+    const data = await api<{ accessToken: string }>("/auth/verify", { method: "POST", body: JSON.stringify({ identity: verificationEmail, code }) });
+    await api("/me", {}, data.accessToken);
+    setToken(data.accessToken);
+    notify("Your email is verified. Welcome back.");
+    onRoute("panel");
+  };
+  const resendVerification = async () => {
+    if (!verificationEmail) return 0;
+    const data = await api<{ resendAvailableInSeconds: number }>("/auth/request-verification", { method: "POST", body: JSON.stringify({ identity: verificationEmail }) });
+    return data.resendAvailableInSeconds;
+  };
+  if (verificationEmail) return <PageShell eyebrow="EMAIL VERIFICATION" title="Verify your email before signing in."><EmailVerification language="en" email={verificationEmail} expiresInSeconds={600} resendAvailableInSeconds={0} onVerify={verifyEmail} onResend={resendVerification} onChangeEmail={() => setVerificationEmail(null)}/></PageShell>;
+  if (unverifiedMobile) return <PageShell eyebrow="EMAIL VERIFICATION" title="Verify your email before signing in."><div className="auth-card"><p role="status">This account needs email verification. Enter the email address used for your account to resend the code.</p><form onSubmit={requestVerification}><label>Account email<input name="email" type="email" required autoComplete="email"/></label><Button type="submit" disabled={resendingVerification}>{resendingVerification ? "Sending…" : "Resend verification code"}</Button></form><button className="form-foot" onClick={() => setUnverifiedMobile(false)}>Back to sign in</button></div></PageShell>;
   if (forgot && identity) return <PageShell eyebrow="RESET PASSWORD" title="Set a new secure password."><div className="auth-card"><p>Use the one-time reset link from your email. If it has expired, request another.</p><form onSubmit={reset}><label>Six-digit code<input name="code" inputMode="numeric" pattern="[0-9]{6}" required defaultValue={resetOtp}/></label><label>New password<input name="password" type="password" minLength={12} required autoComplete="new-password"/></label><Button type="submit">Update password</Button></form></div></PageShell>;
   if (forgot) return <PageShell eyebrow="RESET PASSWORD" title="We’ll help you get back in."><div className="auth-card"><form onSubmit={requestReset}><label>Email or mobile<input name="identity" required/></label><Button type="submit">Send reset code</Button></form></div></PageShell>;
   return <PageShell eyebrow="WELCOME BACK" title="Sign in to your space."><div className="auth-card"><form onSubmit={login}><label>Email or mobile<input name="identity" required autoComplete="username"/></label><label>Password<input name="password" type="password" required autoComplete="current-password"/></label><Button type="submit" disabled={loading}>{loading ? "Signing in…" : "Sign in"}<ChevronRight size={16}/></Button></form><p className="form-foot"><button onClick={() => setForgot(true)}>Forgot password?</button> · <button onClick={() => onRoute("register")}>Create an account</button></p></div></PageShell>;

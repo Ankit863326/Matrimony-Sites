@@ -95,6 +95,7 @@ describe("authentication API", () => {
     const beforeVerification = await post(client, "login", { identity: email, password: "A-safe-password-2026" });
     expect(beforeVerification.status).toBe(403);
     expect(beforeVerification.body.code).toBe("ACCOUNT_UNVERIFIED");
+    expect(beforeVerification.body.error).toContain("Verify your email");
 
     const verified = await post(client, "verify", { identity: email, code: mailState.codes[0]!.code });
     expect(verified.status).toBe(200);
@@ -103,6 +104,87 @@ describe("authentication API", () => {
     const login = await post(client, "login", { identity: email, password: "A-safe-password-2026" });
     expect(login.status).toBe(200);
     expect(login.body.accessToken).toEqual(expect.any(String));
+  });
+
+  it("normalizes email and Indian mobile identities during sign-in", async () => {
+    const client = await createClient("198.51.100.17");
+    const email = "member-login@example.test";
+    await createVerifiedMember(client, email);
+
+    const emailLogin = await post(client, "login", {
+      identity: "  MEMBER-LOGIN@EXAMPLE.TEST ",
+      password: "A-safe-password-2026",
+    });
+    const mobileLogin = await post(client, "login", {
+      identity: " 06306843661 ",
+      password: "A-safe-password-2026",
+    });
+
+    expect(emailLogin.status).toBe(200);
+    expect(mobileLogin.status).toBe(200);
+  });
+
+  it("distinguishes missing accounts from incorrect passwords", async () => {
+    const client = await createClient("198.51.100.18");
+    const missing = await post(client, "login", {
+      identity: "missing@example.test",
+      password: "A-safe-password-2026",
+    });
+    expect(missing.status).toBe(401);
+    expect(missing.body.code).toBe("ACCOUNT_NOT_FOUND");
+    expect(missing.body.error).toContain("No account was found");
+
+    const email = "wrong-password@example.test";
+    await createVerifiedMember(client, email);
+    const wrongPassword = await post(client, "login", { identity: email, password: "incorrect-password" });
+    expect(wrongPassword.status).toBe(401);
+    expect(wrongPassword.body.code).toBe("PASSWORD_INCORRECT");
+    expect(wrongPassword.body.details.attemptsLeft).toBe(4);
+  });
+
+  it("locks a member after five incorrect passwords and reports the remaining time", async () => {
+    const client = await createClient("198.51.100.19");
+    const email = "locked-account@example.test";
+    await createVerifiedMember(client, email);
+
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      const response = await post(client, "login", { identity: email, password: "incorrect-password" });
+      if (attempt < 5) {
+        expect(response.status).toBe(401);
+        expect(response.body.code).toBe("PASSWORD_INCORRECT");
+      } else {
+        expect(response.status).toBe(429);
+        expect(response.body.code).toBe("ACCOUNT_LOCKED");
+        expect(response.body.details.retryAfterSeconds).toBeGreaterThan(0);
+        expect(response.body.error).toContain("Too many sign-in attempts");
+      }
+    }
+
+    const correctPassword = await post(client, "login", { identity: email, password: "A-safe-password-2026" });
+    expect(correctPassword.status).toBe(429);
+    expect(correctPassword.body.code).toBe("ACCOUNT_LOCKED");
+  });
+
+  it("validates the authenticated session, refreshes it, and logs out", async () => {
+    const client = await createClient("198.51.100.20");
+    const email = "session-flow@example.test";
+    await createVerifiedMember(client, email);
+
+    const login = await post(client, "login", { identity: email, password: "A-safe-password-2026" });
+    expect(login.status).toBe(200);
+    const me = await client.agent.get("/api/v1/me").set("Authorization", `Bearer ${login.body.accessToken as string}`);
+    expect(me.status).toBe(200);
+    expect(me.body.user.isEmailVerified).toBe(true);
+
+    const refreshed = await post(client, "refresh", {});
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.accessToken).toEqual(expect.any(String));
+
+    const logout = await post(client, "logout", {});
+    expect(logout.status).toBe(200);
+    expect(logout.body.message).toBe("Signed out.");
+    const afterLogout = await post(client, "refresh", {});
+    expect(afterLogout.status).toBe(401);
   });
 
   it("rejects disposable addresses and duplicate normalized mobile numbers", async () => {

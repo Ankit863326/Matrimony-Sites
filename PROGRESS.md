@@ -1,41 +1,55 @@
 # Lovely Friendship Club — Live Test Progress
 
+## Sign-in repair — 2026-12-27
+
+| Area                    | Result                                                                                                                                                   |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Root cause              | Backend startup failed because `OTP_HMAC_SECRET` was absent; the configured MongoDB URI was an Atlas placeholder while local MongoDB was available.      |
+| Local configuration     | Fixed only the ignored `backend/.env`: local MongoDB now connects and a private HMAC secret was generated without displaying or tracking its value.      |
+| Login behavior          | Distinct account/password errors, visible email-verification resend flow, immediate lock after five bad passwords, and `/me` validation before redirect. |
+| Backend tests           | PASS — 35 tests, including email/mobile login, wrong password, unverified user, lockout, refresh and logout.                                             |
+| Browser tests           | PASS — 8 login-flow runs at 390px/1280px, including signup/verification UI, live API login, `/me`, sign-out and cookie clearing.                         |
+| Live service status     | PASS — frontend and API return HTTP 200; `/api/v1/public/status` reports MongoDB connected.                                                              |
+| Live email registration | BLOCKED — SMTP is not configured; registration correctly returns `EMAIL_NOT_CONFIGURED` rather than silently succeeding.                                 |
+| Lint/build/format       | PASS — all workspaces lint and build; Prettier checks pass.                                                                                              |
+
 ## OTP/auth rebuild — 2026-12-27
 
-| Area                                   | Result                                                                                                                                                     |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OTP/auth unit and integration tests    | PASS — backend 31 tests, including registration, verification, resend, login gate, password reset link delivery, disposable email, and per-IP/send limits. |
-| OTP component and browser flow         | PASS — 3 frontend tests and 4 Playwright sign-up runs at 390px/1280px in English/Hindi; no page console errors.                                            |
-| Lint, type-check, build and formatting | PASS — all workspaces lint/build; Prettier check passes for changed auth/OTP modules.                                                                      |
-| Live app/API readiness                 | PARTIAL — frontend and API health endpoint responded; API reports MongoDB disconnected.                                                                    |
-| SMTP delivery                          | BLOCKED — no SMTP settings are present in `backend/.env`; the live registration endpoint correctly returns `EMAIL_NOT_CONFIGURED`.                         |
-| Live database-backed registration      | BLOCKED — current `MONGODB_URI` still contains Atlas placeholders, so the API starts with database status disconnected.                                    |
-| Broader legacy Playwright suite        | BLOCKED — database-dependent baseline scenarios cannot run against the disconnected database; OTP-specific browser flows pass.                             |
+| Area                                   | Result                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| OTP/auth unit and integration tests    | PASS — backend 35 tests, including registration, verification, email/mobile login, lockout, refresh/logout, reset delivery and disposable email. |
+| OTP component and browser flow         | PASS — 3 frontend tests; OTP and login Playwright flows cover 390px/1280px.                                                                      |
+| Lint, type-check, build and formatting | PASS — all workspaces lint/build; Prettier check passes for changed auth/OTP modules.                                                            |
+| Live app/API readiness                 | PASS — frontend and API respond; local MongoDB is connected.                                                                                     |
+| SMTP delivery                          | BLOCKED — no SMTP settings are present in `backend/.env`; the live registration endpoint correctly returns `EMAIL_NOT_CONFIGURED`.               |
+| Live email-backed registration         | BLOCKED — SMTP is not configured, so no live verification email can be sent.                                                                     |
 
-Manual steps: configure private SMTP values and a production-ready MongoDB URI in `backend/.env`; set a private `OTP_HMAC_SECRET` (the README includes a command that stores one without printing it). No real credentials or OTPs were displayed or committed.
+Manual steps: configure private SMTP values in the ignored `backend/.env` before testing real email registration. No real credentials, OTPs, or generated HMAC secrets were displayed or committed.
 
 ## Status
 
-| Area                            | Result                                                                                                                             |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Clean start and local database  | BLOCKED for this run — current Atlas URI placeholders; API and UI start, but database-backed endpoints are unavailable.            |
-| Registration and account access | PASS in automated tests; live email delivery awaits SMTP configuration.                                                            |
-| Supported member workflows      | PASS — previous Phase 1 baseline; not re-run as part of the OTP-only rebuild.                                                      |
-| Public pages and language       | PASS — previous Phase 1 baseline; the new registration/verification screens also pass at mobile and desktop widths.                |
-| Accessibility/readability       | PASS — previous Phase 1 baseline; OTP controls include accessible labels, focus handling, live status, and reduced-motion support. |
-| Automated checks                | PASS — unit/integration/component tests, OTP-specific Playwright, lint, type-check, build and Prettier checks pass.                |
-| Atlas and Phase 2 workflows     | BLOCKED — causes and manual steps are listed below and in `docs/LIVE_FIX_TASKS.md`.                                                |
-| Local commit                    | PASS — OTP/auth implementation and documentation committed within this project folder.                                             |
+| Area                            | Result                                                                                                                              |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Clean start and local database  | PASS — API and UI start; local MongoDB reports connected.                                                                           |
+| Registration and account access | PASS in integration/browser tests; live verification email delivery awaits SMTP configuration.                                      |
+| Supported member workflows      | PASS — previous Phase 1 baseline; not re-run as part of the OTP-only rebuild.                                                       |
+| Public pages and language       | PASS — previous Phase 1 baseline; the new registration/verification screens also pass at mobile and desktop widths.                 |
+| Accessibility/readability       | PASS — previous Phase 1 baseline; OTP controls include accessible labels, focus handling, live status, and reduced-motion support.  |
+| Automated checks                | PASS — unit/integration/component tests, login/OTP Playwright, lint, type-check, build and Prettier checks pass.                    |
+| Production Atlas and Phase 2    | BLOCKED — configure the intended private Atlas URI/network access for production; Phase 2 notes remain in `docs/LIVE_FIX_TASKS.md`. |
+| Local commit                    | PASS — OTP/auth and login repair are included in the local project commit.                                                          |
 
 ## Start commands
 
-Run from the `lovely-friendship-club` directory, with backend environment configured in the ignored `backend/.env` file. Open separate PowerShell terminals:
+Open separate PowerShell terminals. These commands use the ignored `backend/.env` configuration:
 
 ```powershell
+Set-Location 'C:\Users\amits\OneDrive\Documents\Desktop\matrimony-project\lovely-friendship-club'
 npm run dev --workspace=backend
 ```
 
 ```powershell
+Set-Location 'C:\Users\amits\OneDrive\Documents\Desktop\matrimony-project\lovely-friendship-club'
 npm run dev --workspace=frontend
 ```
 
@@ -51,6 +65,7 @@ Verification commands:
 npm test
 npm run lint
 npm run build
+npm run e2e -- e2e/login.spec.ts
 npm run e2e -- e2e/otp.spec.ts
 ```
 
@@ -62,14 +77,15 @@ Run the Playwright suites separately with a fresh API process between them becau
 
 ## Blocked / manual steps
 
-- Atlas connectivity and IP allowlisting require a real `MONGODB_URI` and Atlas Network Access configuration. Local MongoDB was used instead; no credentials or connection strings are included here.
+- SMTP values must be configured in the ignored `backend/.env` before real signup verification emails can be sent. The local MongoDB URI and generated HMAC key are private and not included here.
+- Production Atlas connectivity and IP allowlisting require the intended private `MONGODB_URI` and Atlas Network Access configuration.
 - Onboarding, chat, payment/meeting coordination, role-specific admin operations, payment approval/rejection, refunds and CSV export are not implemented in this Phase 1 app; see `docs/LIVE_FIX_TASKS.md`.
 - SMTP values and the production database URI must be configured in the ignored `backend/.env`; do not copy them into documentation or source control.
 
 ## Local results
 
-- Previous Phase 1 test totals below are retained as historical baseline. Current OTP rebuild totals are in the dated section above.
-- The full legacy `npm run e2e` suite was attempted; database-dependent scenarios were blocked because the configured MongoDB URI is a placeholder. The OTP-specific four browser runs passed.
+- Previous Phase 1 browser results below are retained as historical baseline. Current OTP/login results are in the dated sections above.
+- Live login/logout uses a temporary verified test account that the browser test removes afterward; generated credentials and tokens are never attached to test output.
 - Lint and build: all three workspaces passed.
 - Browser/accessibility suite: 5 passed, 1 intentionally skipped (stateful auth is run once), at mobile and desktop projects.
 - Multi-member social suite: 1 passed at desktop width; the test requests deletion for each fictional member account it creates.

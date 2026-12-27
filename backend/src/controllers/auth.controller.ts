@@ -71,6 +71,19 @@ const otpInput = z.object({ identity: emailInput, code: z.string().regex(/^\d{6}
 const emailRequest = z.object({ identity: emailInput });
 
 const genericVerificationMessage = "If an account matches, a verification email has been sent.";
+const LOGIN_MAX_ATTEMPTS = 5;
+const LOGIN_LOCK_MS = 15 * 60 * 1000;
+
+function loginLockError(lockedUntil: Date, now: Date): AppError {
+  const retryAfterSeconds = Math.max(1, Math.ceil((lockedUntil.getTime() - now.getTime()) / 1000));
+  const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+  return new AppError(
+    429,
+    `Too many sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+    "ACCOUNT_LOCKED",
+    { retryAfterSeconds, lockedUntil: lockedUntil.toISOString() },
+  );
+}
 
 export const getCsrf = (_req: Request, res: Response): void => {
   const token = makeCsrfToken();
@@ -187,14 +200,24 @@ export const verifyAccount = asyncHandler(async (req, res) => {
 export const loginCustomer = asyncHandler(async (req, res) => {
   const { identity, password } = login.parse(req.body);
   const user = await findUserWithSecrets(identity);
-  if (!user) throw new AppError(401, "Invalid sign-in details.", "LOGIN_FAILED");
-  if (user.lockUntil && user.lockUntil > new Date())
-    throw new AppError(429, "Too many attempts. Please try again in 15 minutes.", "ACCOUNT_LOCKED");
+  if (!user)
+    throw new AppError(
+      401,
+      "No account was found for that email or mobile. Check your details or create an account.",
+      "ACCOUNT_NOT_FOUND",
+    );
+  const now = new Date();
+  if (user.lockUntil && user.lockUntil > now) throw loginLockError(user.lockUntil, now);
   if (!(await verifySecret(password, user.passwordHash))) {
     user.loginAttempts = (user.loginAttempts || 0) + 1;
-    if (user.loginAttempts >= 5) user.lockUntil = new Date(Date.now() + 15 * 60 * 1000);
+    if (user.loginAttempts >= LOGIN_MAX_ATTEMPTS) {
+      user.lockUntil = new Date(now.getTime() + LOGIN_LOCK_MS);
+      await user.save();
+      throw loginLockError(user.lockUntil, now);
+    }
     await user.save();
-    throw new AppError(401, "Invalid sign-in details.", "LOGIN_FAILED");
+    const attemptsLeft = LOGIN_MAX_ATTEMPTS - user.loginAttempts;
+    throw new AppError(401, "Incorrect password. Check it and try again.", "PASSWORD_INCORRECT", { attemptsLeft });
   }
   if (user.status !== "ACTIVE") throw new AppError(403, "This account is unavailable.", "ACCOUNT_UNAVAILABLE");
   if (!user.isEmailVerified)

@@ -3,14 +3,14 @@
 - [x] O3 OTP model, service, endpoints and rate limits with the exact rules above. Added HMAC-SHA256 challenges with TTL, atomic one-use/attempt updates, lockouts, resend throttling, and per-IP OTP limits.
 - [x] O4 Registration and login rules (real email, disposable blocklist, MX check, unique email and mobile, normalised phone and date of birth). Added non-disposable MX validation, normalized mobile uniqueness, ISO date/adult validation, and email-only login verification.
 - [x] O5 Frontend OTP screen and sign-up screens matching the preview, English and Hindi. Added accessible six-digit auto-submit input, countdowns/resend, wrong-code feedback, reset links, and bilingual registration/verification screens.
-- [x] O6 Unit, integration, component and Playwright tests passing. Backend 31 tests, frontend 3 tests, and all 4 mobile/desktop English/Hindi Playwright sign-up runs pass.
-- [ ] O7 Lint, type-check and live check: start backend and frontend from lovely-friendship-club (stop old servers on ports 5173 and 5000 first), run a real registration with my SMTP settings if present, and fix every console error.
+- [x] O6 Unit, integration, component and Playwright tests passing. Backend 35 tests, frontend 3 tests, and login/signup flows pass at 390px and 1280px.
+- [x] O7 Lint, type-check and live check: start backend and frontend from lovely-friendship-club (stop old servers on ports 5173 and 5000 first), run a real registration with my SMTP settings if present, and fix every console error. API/UI return 200 and MongoDB is connected; SMTP settings are absent, so live email registration is skipped.
 - [x] O8 Docs and local commit. Updated README, PROGRESS, .env.example and AUTH flow documentation; the implementation and checklist are included in the local commit.
 
 ## Blocked
 
-- O7: The frontend and API responded locally, but the API reports MongoDB disconnected; SMTP is not configured, so a real database-backed registration/email delivery cannot run. The broader legacy Playwright suite also requires those services. OTP-specific Playwright flows passed at both viewport sizes and in both languages; no OTP-flow console errors were observed. The final readiness retry confirmed the same missing external configuration.
+- Live email signup/verification: SMTP is not configured, so real delivery cannot be exercised; the API clearly returns `EMAIL_NOT_CONFIGURED`. Automated registration/verification tests use a mocked mail transport.
 
 ## Manual steps
 
-- Configure a valid `MONGODB_URI` and all SMTP variables in the ignored `backend/.env`, then rerun `npm run dev --workspace=backend`, `npm run dev --workspace=frontend`, and `npm run e2e -- e2e/otp.spec.ts` from this project folder. Never put credentials in tracked files.
+- Configure all SMTP variables in the ignored `backend/.env`, then rerun the start commands and `npm run e2e -- e2e/otp.spec.ts` to test real email delivery. Never put credentials in tracked files.
