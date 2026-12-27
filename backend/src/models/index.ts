@@ -1,4 +1,4 @@
-import mongoose, { type InferSchemaType, type Schema as MongooseSchema, type Types as MongooseTypes } from "mongoose";
+import mongoose, { type HydratedDocument, type InferSchemaType, type Model, type Schema as MongooseSchema } from "mongoose";
 
 const { Schema, model, models } = mongoose;
 const objectId = Schema.Types.ObjectId;
@@ -17,8 +17,9 @@ const userSchema = new Schema({
   isAdultVerified: { type: Boolean, default: false },
   isEmailVerified: { type: Boolean, default: false },
   isMobileVerified: { type: Boolean, default: false },
+  emailVerificationLockedUntil: { type: Date, select: false },
+  preferredLanguage: { type: String, enum: ["en", "hi"], default: "en" },
   consentAcceptedAt: { type: Date, required: true },
-  otp: { hash: { type: String, select: false }, purpose: String, expiresAt: Date, attempts: { type: Number, default: 0 } },
   refreshTokens: [{ tokenHash: { type: String, select: false }, expiresAt: Date, createdAt: { type: Date, default: Date.now } }],
   loginAttempts: { type: Number, default: 0, select: false },
   lockUntil: { type: Date, select: false },
@@ -29,8 +30,9 @@ userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ mobile: 1 }, { unique: true });
 userSchema.index({ status: 1 });
 pagePlugin(userSchema);
-export type UserDocument = InferSchemaType<typeof userSchema> & { _id: MongooseTypes.ObjectId };
-export const User = models.User || model("User", userSchema);
+type UserFields = InferSchemaType<typeof userSchema>;
+export type UserDocument = HydratedDocument<UserFields>;
+export const User = (models.User as Model<UserFields> | undefined) || model<UserFields>("User", userSchema);
 
 const adminSchema = new Schema({
   name: { ...trimmed, required: true, maxlength: 80 },
@@ -40,7 +42,9 @@ const adminSchema = new Schema({
   active: { type: Boolean, default: true }, lastLoginAt: Date,
 }, { timestamps: true });
 pagePlugin(adminSchema);
-export const Admin = models.Admin || model("Admin", adminSchema);
+type AdminFields = InferSchemaType<typeof adminSchema>;
+export type AdminDocument = HydratedDocument<AdminFields>;
+export const Admin = (models.Admin as Model<AdminFields> | undefined) || model<AdminFields>("Admin", adminSchema);
 
 const profileSchema = new Schema({
   user: { type: objectId, ref: "User", required: true, unique: true, index: true },

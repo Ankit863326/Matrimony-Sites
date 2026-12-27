@@ -5,6 +5,7 @@ import { getMe, getProfile, listProfiles, updateMyProfile, uploadMyPhoto } from 
 import { health, listCategories, listPlans, myMembership, publicSettings } from "../controllers/public.controller.js";
 import { blockUser, createSupportTicket, listFriendRequests, listMyTickets, listNotifications, markNotificationRead, reportUser, requestAccountDeletion, respondFriendRequest, sendFriendRequest, unblockUser } from "../controllers/social.controller.js";
 import { authenticate, authenticateIfPresent, requireAdmin, requireUser } from "../middleware/auth.js";
+import { otpIpRateLimit } from "../middleware/otp-rate-limit.js";
 import { Report, SupportTicket } from "../models/index.js";
 import { asyncHandler, getPagination, paged } from "../utils/http.js";
 
@@ -14,14 +15,14 @@ export const api = Router();
 api.get("/health", health);
 api.get("/public/status", health);
 api.get("/auth/csrf", getCsrf);
-api.post("/auth/register", register);
-api.post("/auth/request-verification", requestVerificationOtp);
-api.post("/auth/verify", verifyAccount);
+api.post("/auth/register", otpIpRateLimit, register);
+api.post("/auth/request-verification", otpIpRateLimit, requestVerificationOtp);
+api.post("/auth/verify", otpIpRateLimit, verifyAccount);
 api.post("/auth/login", loginCustomer);
 api.post("/auth/refresh", refresh);
 api.post("/auth/logout", logout);
-api.post("/auth/forgot-password", forgotPassword);
-api.post("/auth/reset-password", resetPassword);
+api.post("/auth/forgot-password", otpIpRateLimit, forgotPassword);
+api.post("/auth/reset-password", otpIpRateLimit, resetPassword);
 
 api.post("/admin/auth/login", loginAdmin);
 api.get("/public/plans", listPlans);

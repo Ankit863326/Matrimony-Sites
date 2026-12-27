@@ -1,7 +1,8 @@
-import { type ChangeEvent, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, type FormEvent, type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from "react";
 import { BriefcaseBusiness, Check, ChevronRight, CircleHelp, Globe2, Heart, HeartHandshake, Languages, Leaf, LockKeyhole, MapPin, Menu, MessageCircleHeart, Palette, Plane, ShieldCheck, Sparkles, UsersRound, X } from "lucide-react";
 import { ApiError, api } from "./api/client";
 import { Button } from "./components/ui/button";
+import { EmailVerification } from "./components/EmailVerification";
 import { RealMeetings } from "./components/RealMeetings";
 
 type Language = "en" | "hi";
@@ -21,8 +22,9 @@ const examples: Member[] = [
 ];
 
 function useHashRoute(): [string, (route: string) => void] {
-  const [route, setRoute] = useState(() => location.hash.replace("#", "") || "home");
-  useEffect(() => { const handler = () => setRoute(location.hash.replace("#", "") || "home"); addEventListener("hashchange", handler); return () => removeEventListener("hashchange", handler); }, []);
+  const currentRoute = () => location.hash.replace(/^#/, "").split("?")[0] || "home";
+  const [route, setRoute] = useState(currentRoute);
+  useEffect(() => { const handler = () => setRoute(currentRoute()); addEventListener("hashchange", handler); return () => removeEventListener("hashchange", handler); }, []);
   return [route, (next) => { location.hash = next; }];
 }
 
@@ -49,7 +51,7 @@ function Home({ lang, onRoute }: { lang: Language; onRoute: (route: string) => v
 
 function About() { return <PageShell eyebrow="ABOUT US" title="A social club for friendships with substance."><p>Lovely Friendship Club is an adult-only membership community for people who value genuine company. We believe a respectful connection can start with a shared interest, a neighbourhood, a language — or simply an open mind.</p><div className="principles"><article><b>01</b><h3>Genuine people</h3><p>Members attest they are 18+ and participate with honesty and consent.</p></article><article><b>02</b><h3>Human boundaries</h3><p>Privacy controls, reporting and blocking are part of the experience from day one.</p></article><article><b>03</b><h3>No empty promises</h3><p>We do not promise outcomes. We offer a thoughtfully designed place to meet.</p></article></div></PageShell> }
 
-function PageShell({ eyebrow, title, children }: { eyebrow: string; title: string; children: ReactNode }) { return <main className="page"><div className="page-heading"><p className="eyebrow">{eyebrow}</p><h1>{title}</h1></div><div className="page-content">{children}</div></main>; }
+function PageShell({ eyebrow, title, children, headingRef }: { eyebrow: string; title: string; children: ReactNode; headingRef?: Ref<HTMLHeadingElement> }) { return <main className="page"><div className="page-heading"><p className="eyebrow">{eyebrow}</p><h1 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</h1></div><div className="page-content">{children}</div></main>; }
 
 function Membership({ onRoute }: { onRoute: (route: string) => void }) {
   const [plans, setPlans] = useState<Array<{ _id: string; name: string; description: string; price: number; durationDays: number; features: string[] }>>([]);
@@ -97,20 +99,49 @@ function refreshSession(): Promise<{ accessToken: string }> {
   return pendingSessionRefresh;
 }
 
-function Register({ onRoute, notify }: { onRoute: (route: string) => void; notify: (text: string, tone?: "good" | "bad") => void }) {
-  const [loading, setLoading] = useState(false); const [otp, setOtp] = useState(""); const [identity, setIdentity] = useState("");
-  const submit = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const form = new FormData(event.currentTarget); const password = String(form.get("password")); const dateOfBirth = dateOfBirthToIso(String(form.get("dateOfBirth") || "")); if (password !== form.get("confirmPassword")) { notify("Passwords do not match.", "bad"); return; } if (!dateOfBirth) { notify("Enter a valid date of birth in DD-MM-YYYY format.", "bad"); return; } setLoading(true); try { const data = await api<{ developmentOtp?: string }>("/auth/register", { method: "POST", body: JSON.stringify({ fullName: form.get("fullName"), mobile: form.get("mobile"), email: form.get("email"), password, dateOfBirth, consent: form.get("consent") === "on" }) }); setIdentity(String(form.get("email"))); setOtp(data.developmentOtp || ""); notify("Account created. Enter the OTP to verify your account."); } catch (error) { notify(error instanceof Error ? error.message : "Registration failed.", "bad"); } finally { setLoading(false); } };
-  const verify = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const code = String(new FormData(event.currentTarget).get("code")); try { await api("/auth/verify", { method: "POST", body: JSON.stringify({ identity, code }) }); notify("Verified. You can now sign in."); onRoute("login"); } catch (error) { notify(error instanceof Error ? error.message : "Verification failed.", "bad"); } };
-  if (identity) return <PageShell eyebrow="VERIFY YOUR ACCOUNT" title="Enter the OTP to verify your account."><div className="auth-card"><p>Enter the six-digit code sent to your registered email address.</p>{otp && <p className="dev-code">Development OTP: <b>{otp}</b></p>}<form onSubmit={verify}><label>Enter the OTP<input name="code" inputMode="numeric" pattern="[0-9]{6}" required maxLength={6} autoComplete="one-time-code"/></label><Button type="submit">Verify account <ChevronRight size={16}/></Button></form></div></PageShell>;
-  return <PageShell eyebrow="BECOME A MEMBER" title="Start with a real introduction."><div className="auth-card wide"><p>For adults 18+ only. By joining you confirm that the information is genuine and you will participate with consent and respect.</p><form onSubmit={submit} className="form-grid"><label>Full name<input name="fullName" required minLength={2} autoComplete="name"/></label><label>Email address<input name="email" type="email" required autoComplete="email"/></label><label>Mobile number<input name="mobile" type="tel" placeholder="+91 63068 43661" required autoComplete="tel"/></label><label>Date of birth (DD-MM-YYYY)<input name="dateOfBirth" type="text" inputMode="numeric" placeholder="20-01-2004" pattern="[0-9]{2}-[0-9]{2}-[0-9]{4}" maxLength={10} required autoComplete="bday"/></label><label>Password<input name="password" type="password" required minLength={12} autoComplete="new-password" aria-describedby="password-guidance"/></label><label>Confirm password<input name="confirmPassword" type="password" required minLength={12} autoComplete="new-password"/></label><small id="password-guidance" className="full">Use at least 12 characters.</small><label className="check-label full"><input type="checkbox" name="consent" required/> I am 18 or older, I am creating only my own genuine profile, and I agree to the Terms, Privacy Policy and Safety Guidelines.</label><div className="full"><Button type="submit" disabled={loading}>{loading ? "Creating secure account…" : "Create account"}<ChevronRight size={16}/></Button></div></form><p className="form-foot">Already a member? <button onClick={() => onRoute("login")}>Sign in</button></p></div></PageShell>;
+const registerCopy = {
+  en: {
+    eyebrow: "BECOME A MEMBER", title: "Start with a real introduction.",
+    intro: "For adults 18+ only. By joining you confirm that the information is genuine and you will participate with consent and respect.",
+    fullName: "Full name", email: "Email address", mobile: "Mobile number", dob: "Date of birth (DD-MM-YYYY)",
+    password: "Password", confirm: "Confirm password", guidance: "Use at least 12 characters.",
+    consent: "I am 18 or older, I am creating only my own genuine profile, and I agree to the Terms, Privacy Policy and Safety Guidelines.",
+    loading: "Creating secure account…", create: "Create account", existing: "Already a member?", signin: "Sign in",
+    successEyebrow: "EMAIL VERIFIED", successTitle: "Your next chapter starts here.",
+    successBody: "Your email is verified. Continue to onboarding to shape your profile and privacy settings.",
+    continue: "Continue to onboarding",
+  },
+  hi: {
+    eyebrow: "सदस्य बनें", title: "एक अच्छे परिचय से शुरुआत करें।",
+    intro: "केवल 18 वर्ष से अधिक आयु के लोगों के लिए। शामिल होकर आप पुष्टि करते हैं कि जानकारी सही है और आप सहमति व सम्मान के साथ भाग लेंगे।",
+    fullName: "पूरा नाम", email: "ईमेल पता", mobile: "मोबाइल नंबर", dob: "जन्म तिथि (DD-MM-YYYY)",
+    password: "पासवर्ड", confirm: "पासवर्ड की पुष्टि करें", guidance: "कम से कम 12 अक्षर इस्तेमाल करें।",
+    consent: "मैं 18 वर्ष या उससे अधिक आयु का हूँ, केवल अपनी असली प्रोफ़ाइल बना रहा हूँ और नियम, गोपनीयता नीति व सुरक्षा दिशानिर्देशों से सहमत हूँ।",
+    loading: "सुरक्षित खाता बनाया जा रहा है…", create: "खाता बनाएँ", existing: "पहले से सदस्य हैं?", signin: "साइन इन",
+    successEyebrow: "ईमेल सत्यापित", successTitle: "आपकी नई शुरुआत यहाँ से है।",
+    successBody: "आपका ईमेल सत्यापित है। प्रोफ़ाइल और गोपनीयता सेटिंग पूरी करने के लिए आगे बढ़ें।",
+    continue: "ऑनबोर्डिंग जारी रखें",
+  },
+} as const;
+
+function Register({ onRoute, setToken, lang, notify }: { onRoute: (route: string) => void; setToken: (token: string) => void; lang: Language; notify: (text: string, tone?: "good" | "bad") => void }) {
+  const [loading, setLoading] = useState(false); const [identity, setIdentity] = useState(""); const [verified, setVerified] = useState(false); const successHeading = useRef<HTMLHeadingElement | null>(null); const t = registerCopy[lang];
+  useEffect(() => { if (verified) successHeading.current?.focus(); }, [verified]);
+  const submit = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const form = new FormData(event.currentTarget); const password = String(form.get("password")); const dateOfBirth = dateOfBirthToIso(String(form.get("dateOfBirth") || "")); if (password !== form.get("confirmPassword")) { notify(lang === "hi" ? "पासवर्ड मेल नहीं खाते।" : "Passwords do not match.", "bad"); return; } if (!dateOfBirth) { notify(lang === "hi" ? "जन्म तिथि DD-MM-YYYY में दर्ज करें।" : "Enter a valid date of birth in DD-MM-YYYY format.", "bad"); return; } setLoading(true); try { await api("/auth/register", { method: "POST", body: JSON.stringify({ fullName: form.get("fullName"), mobile: form.get("mobile"), email: form.get("email"), password, dateOfBirth, consent: form.get("consent") === "on", language: lang }) }); setIdentity(String(form.get("email")).trim().toLowerCase()); notify(lang === "hi" ? "खाता बन गया। ईमेल में भेजा गया कोड दर्ज करें।" : "Account created. Enter the code sent to your email."); } catch (error) { notify(error instanceof Error ? error.message : (lang === "hi" ? "पंजीकरण विफल हुआ।" : "Registration failed."), "bad"); } finally { setLoading(false); } };
+  const verify = async (code: string) => { const data = await api<{ accessToken: string }>("/auth/verify", { method: "POST", body: JSON.stringify({ identity, code }) }); setToken(data.accessToken); setVerified(true); };
+  const resend = async () => { const data = await api<{ resendAvailableInSeconds: number }>("/auth/request-verification", { method: "POST", body: JSON.stringify({ identity }) }); return data.resendAvailableInSeconds; };
+  if (verified) return <PageShell eyebrow={t.successEyebrow} title={t.successTitle} headingRef={successHeading}><div className="auth-card"><p>{t.successBody}</p><Button onClick={() => onRoute("panel")}>{t.continue}<ChevronRight size={16}/></Button></div></PageShell>;
+  if (identity) return <PageShell eyebrow={lang === "hi" ? "ईमेल सत्यापन" : "VERIFY YOUR EMAIL"} title={lang === "hi" ? "अपना ईमेल सत्यापित करें।" : "Verify your email address."}><EmailVerification language={lang} email={identity} expiresInSeconds={600} resendAvailableInSeconds={60} onVerify={verify} onResend={resend} onChangeEmail={() => setIdentity("")}/></PageShell>;
+  return <PageShell eyebrow={t.eyebrow} title={t.title}><div className="auth-card wide"><p>{t.intro}</p><form onSubmit={submit} className="form-grid"><label>{t.fullName}<input name="fullName" required minLength={2} autoComplete="name"/></label><label>{t.email}<input name="email" type="email" required autoComplete="email"/></label><label>{t.mobile}<input name="mobile" type="tel" placeholder="+91 63068 43661" required autoComplete="tel"/></label><label>{t.dob}<input name="dateOfBirth" type="text" inputMode="numeric" placeholder="20-01-2004" pattern="[0-9]{2}-[0-9]{2}-[0-9]{4}" maxLength={10} required autoComplete="bday"/></label><label>{t.password}<input name="password" type="password" required minLength={12} autoComplete="new-password" aria-describedby="password-guidance"/></label><label>{t.confirm}<input name="confirmPassword" type="password" required minLength={12} autoComplete="new-password"/></label><small id="password-guidance" className="full">{t.guidance}</small><label className="check-label full"><input type="checkbox" name="consent" required/> {t.consent}</label><div className="full"><Button type="submit" disabled={loading}>{loading ? t.loading : t.create}<ChevronRight size={16}/></Button></div></form><p className="form-foot">{t.existing} <button onClick={() => onRoute("login")}>{t.signin}</button></p></div></PageShell>;
 }
 
-function Login({ onRoute, setToken, notify }: { onRoute: (route: string) => void; setToken: (token: string) => void; notify: (text: string, tone?: "good" | "bad") => void }) {
-  const [loading, setLoading] = useState(false); const [forgot, setForgot] = useState(false); const [resetOtp, setResetOtp] = useState(""); const [identity, setIdentity] = useState("");
+function Login({ onRoute, setToken, notify, initialReset = false }: { onRoute: (route: string) => void; setToken: (token: string) => void; notify: (text: string, tone?: "good" | "bad") => void; initialReset?: boolean }) {
+  const resetParams = new URLSearchParams(location.hash.split("?")[1] || "");
+  const [loading, setLoading] = useState(false); const [forgot, setForgot] = useState(initialReset); const [resetOtp, setResetOtp] = useState(resetParams.get("code") || ""); const [identity, setIdentity] = useState(resetParams.get("identity") || "");
   const login = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const form = new FormData(event.currentTarget); setLoading(true); try { const data = await api<{ accessToken: string }>("/auth/login", { method: "POST", body: JSON.stringify({ identity: form.get("identity"), password: form.get("password") }) }); setToken(data.accessToken); notify("Welcome back."); onRoute("panel"); } catch (error) { notify(error instanceof Error ? error.message : "Could not sign in.", "bad"); } finally { setLoading(false); } };
-  const requestReset = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const email = String(new FormData(event.currentTarget).get("identity")); try { const result = await api<{ developmentOtp?: string }>("/auth/forgot-password", { method: "POST", body: JSON.stringify({ identity: email }) }); setIdentity(email); setResetOtp(result.developmentOtp || ""); notify("If the account exists, a reset code has been sent."); } catch (error) { notify(error instanceof Error ? error.message : "Could not request reset.", "bad"); } };
+  const requestReset = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const email = String(new FormData(event.currentTarget).get("identity")); try { await api("/auth/forgot-password", { method: "POST", body: JSON.stringify({ identity: email }) }); setIdentity(email); setResetOtp(""); notify("If the account exists, a reset email has been sent."); } catch (error) { notify(error instanceof Error ? error.message : "Could not request reset.", "bad"); } };
   const reset = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const form = new FormData(event.currentTarget); try { await api("/auth/reset-password", { method: "POST", body: JSON.stringify({ identity, code: form.get("code"), password: form.get("password") }) }); notify("Password updated. Sign in with your new password."); setForgot(false); } catch (error) { notify(error instanceof Error ? error.message : "Could not reset password.", "bad"); } };
-  if (forgot && identity) return <PageShell eyebrow="RESET PASSWORD" title="Set a new secure password."><div className="auth-card"><p>Enter the one-time code sent to your contact.</p>{resetOtp && <p className="dev-code">Development OTP: <b>{resetOtp}</b></p>}<form onSubmit={reset}><label>Six-digit code<input name="code" inputMode="numeric" pattern="[0-9]{6}" required/></label><label>New password<input name="password" type="password" minLength={12} required autoComplete="new-password"/></label><Button type="submit">Update password</Button></form></div></PageShell>;
+  if (forgot && identity) return <PageShell eyebrow="RESET PASSWORD" title="Set a new secure password."><div className="auth-card"><p>Use the one-time reset link from your email. If it has expired, request another.</p><form onSubmit={reset}><label>Six-digit code<input name="code" inputMode="numeric" pattern="[0-9]{6}" required defaultValue={resetOtp}/></label><label>New password<input name="password" type="password" minLength={12} required autoComplete="new-password"/></label><Button type="submit">Update password</Button></form></div></PageShell>;
   if (forgot) return <PageShell eyebrow="RESET PASSWORD" title="We’ll help you get back in."><div className="auth-card"><form onSubmit={requestReset}><label>Email or mobile<input name="identity" required/></label><Button type="submit">Send reset code</Button></form></div></PageShell>;
   return <PageShell eyebrow="WELCOME BACK" title="Sign in to your space."><div className="auth-card"><form onSubmit={login}><label>Email or mobile<input name="identity" required autoComplete="username"/></label><label>Password<input name="password" type="password" required autoComplete="current-password"/></label><Button type="submit" disabled={loading}>{loading ? "Signing in…" : "Sign in"}<ChevronRight size={16}/></Button></form><p className="form-foot"><button onClick={() => setForgot(true)}>Forgot password?</button> · <button onClick={() => onRoute("register")}>Create an account</button></p></div></PageShell>;
 }
@@ -149,15 +180,15 @@ function App() {
     }).finally(() => { if (active) setAuthRestoring(false); });
     return () => { active = false; };
   }, [route, token, notify, acceptSessionToken]);
-  useEffect(() => { const names: Record<string, string> = { home: "Meaningful connections", about: "About", membership: "Membership plans", categories: "Friendship categories", discover: "Member profiles", how: "How it works", register: "Join", login: "Sign in", panel: "My space", safety: "Safety guidelines" }; document.title = `${names[route] || "Lovely Friendship Club"} | Lovely Friendship Club`; window.scrollTo({ top: 0, behavior: "smooth" }); }, [route]);
+  useEffect(() => { const names: Record<string, string> = { home: "Meaningful connections", about: "About", membership: "Membership plans", categories: "Friendship categories", discover: "Member profiles", how: "How it works", register: "Join", login: "Sign in", "reset-password": "Reset password", panel: "My space", safety: "Safety guidelines" }; document.title = `${names[route] || "Lovely Friendship Club"} | Lovely Friendship Club`; window.scrollTo({ top: 0, behavior: "smooth" }); }, [route]);
   let page: ReactNode = <Home lang={lang} onRoute={go}/>;
   if (route === "about") page = <About/>;
   else if (route === "membership") page = <Membership onRoute={go}/>;
   else if (route === "categories") page = <Categories onRoute={go}/>;
   else if (route === "discover") page = <Discover token={token} onRoute={go} notify={notify}/>;
   else if (route === "how") page = <HowItWorks onRoute={go}/>;
-  else if (route === "register") page = <Register onRoute={go} notify={notify}/>;
-  else if (route === "login") page = <Login onRoute={go} setToken={acceptSessionToken} notify={notify}/>;
+  else if (route === "register") page = <Register onRoute={go} setToken={acceptSessionToken} lang={lang} notify={notify}/>;
+  else if (route === "login" || route === "reset-password") page = <Login onRoute={go} setToken={acceptSessionToken} notify={notify} initialReset={route === "reset-password"}/>;
   else if (route === "panel") page = token ? <Panel token={token} notify={notify} onLogout={() => { sessionHandled.current = true; setToken(""); go("home"); }}/> : authRestoring ? <main className="panel" aria-busy="true">Restoring your secure session…</main> : <Login onRoute={go} setToken={acceptSessionToken} notify={notify}/>;
   else if (route === "privacy" || route === "terms" || route === "refund" || route === "faq" || route === "contact") page = <Policy type={route}/>;
   else if (route === "safety") page = <Safety/>;

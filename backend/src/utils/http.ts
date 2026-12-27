@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 
 export class AppError extends Error {
-  constructor(public status: number, message: string, public code = "REQUEST_FAILED") { super(message); }
+  constructor(public status: number, message: string, public code = "REQUEST_FAILED", public details?: Record<string, unknown>) { super(message); }
 }
 
 export const asyncHandler = (fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>) =>
