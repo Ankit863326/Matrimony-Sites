@@ -1,0 +1,25 @@
+{
+  "name": "lovely-friendship-club",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "frontend",
+    "backend",
+    "admin"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=frontend && npm run build --workspace=backend && npm run build --workspace=admin",
+    "test": "npm run test --workspace=backend && npm run test --workspace=frontend",
+    "lint": "npm run lint --workspace=frontend && npm run lint --workspace=backend && npm run lint --workspace=admin",
+    "seed": "npm run seed --workspace=backend",
+    "e2e": "playwright test",
+    "e2e:install": "playwright install chromium"
+  },
+  "engines": {
+    "node": ">=20.11"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1"
+  }
+}

@@ -1,0 +1,21 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+.vite/
+
+# Secrets and uploads
+.env
+.env.local
+!.env.example
+uploads/
+
+# Tooling / OS
+.DS_Store
+Thumbs.db
+*.log
+
+# Generated live-test evidence (kept locally under docs/test-results)
+docs/test-results/playwright-artifacts/
+docs/test-results/app-artifacts/
+docs/test-results/social-artifacts/
