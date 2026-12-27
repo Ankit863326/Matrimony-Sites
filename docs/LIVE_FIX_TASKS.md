@@ -9,7 +9,7 @@ Mode A: terminal and browser available.
 - [x] F5 Readability/accessibility: responsive page and panel screenshots, 16px mobile/17px desktop body checks, focus/tap-target styles and serious/critical axe checks passed at 390px and 1280px.
 - [x] F6 Visual polish: consistent serif/sans typography, Lucide icons, clearer fictional-profile and safety copy, simplified effects and consistent controls/states.
 - [x] F7 Automated checks: backend/frontend tests (9 + 1), all workspace lint/build checks and separated Playwright app/social suites passed.
-- [ ] F8 Report and local commit: report written; local Git commit remains pending.
+- [x] F8 Report and local commit: status, commands, ports and environment variable names are documented; local commit `912a956` created.
 
 ## Blocked
 
