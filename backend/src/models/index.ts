@@ -29,6 +29,7 @@ const userSchema = new Schema({
 userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ mobile: 1 }, { unique: true });
 userSchema.index({ status: 1 });
+userSchema.index({ blockedUsers: 1 });
 pagePlugin(userSchema);
 type UserFields = InferSchemaType<typeof userSchema>;
 export type UserDocument = HydratedDocument<UserFields>;

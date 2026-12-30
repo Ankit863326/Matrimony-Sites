@@ -53,11 +53,9 @@ Set-Location 'C:\Users\amits\OneDrive\Documents\Desktop\matrimony-project\lovely
 npm run dev --workspace=frontend
 ```
 
-```powershell
-npm run dev --workspace=admin
-```
-
-Ports: API `5000`, customer app `5173`, admin `5174`.
+The member experience and admin route run together at `http://localhost:5173` (`#admin`); the API runs on port `5000`.
+The legacy `admin/` directory is retained outside the active workspaces; the integrated route is served by `frontend/`.
+The homepage shows live directory profiles; API filtering excludes hidden/inactive, self, and blocked profiles and applies city/activity privacy. Successful profile saves return members to the homepage.
 
 Verification commands:
 
@@ -73,7 +71,7 @@ Run the Playwright suites separately with a fresh API process between them becau
 
 ## Environment variable names
 
-`NODE_ENV`, `PORT`, `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `OTP_HMAC_SECRET`, `EMAIL_DEV_FALLBACK`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, `CLIENT_URL`, `ADMIN_URL`, `CORS_ALLOWED_ORIGINS`, `COOKIE_DOMAIN`, `SUPPORT_WHATSAPP`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `VITE_API_URL`.
+`NODE_ENV`, `PORT`, `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `OTP_HMAC_SECRET`, `EMAIL_DEV_FALLBACK`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, `CLIENT_URL`, `CORS_ALLOWED_ORIGINS`, `COOKIE_DOMAIN`, `SUPPORT_WHATSAPP`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `VITE_API_URL`.
 
 ## Blocked / manual steps
 

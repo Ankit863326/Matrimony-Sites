@@ -31,6 +31,7 @@ async function createMember(page: Page, name: string, city: string): Promise<Mem
   const profileResponsePromise = page.waitForResponse((response) => response.url().endsWith("/me/profile"));
   await page.getByRole("button", { name: "Save profile" }).click();
   expect((await profileResponsePromise).status()).toBe(200);
+  await expect(page).toHaveURL(/#home$/);
   await expect(page.locator(".toast")).toContainText("Your profile and privacy choices are saved.", { timeout: 2500 });
   return account;
 }

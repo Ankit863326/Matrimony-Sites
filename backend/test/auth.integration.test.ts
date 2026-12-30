@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { randomBytes } from "node:crypto";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import mongoose from "mongoose";
+import mongoose, { Types } from "mongoose";
 import request, { type SuperTest, type Test } from "supertest";
 
 const mailState = vi.hoisted(() => ({
@@ -19,9 +20,10 @@ vi.mock("../src/services/email.service.js", () => ({
 }));
 
 import { app } from "../src/app.js";
-import { User } from "../src/models/index.js";
+import { Admin, Profile, User } from "../src/models/index.js";
 import { OtpChallenge, OtpSend } from "../src/models/otp.js";
 import { otpRepository } from "../src/repositories/otp.repository.js";
+import { hashSecret, signAccessToken } from "../src/utils/security.js";
 
 type ApiClient = { agent: SuperTest<Test>; csrf: string; ip: string };
 const authPath = "/api/v1/auth";
@@ -66,12 +68,18 @@ async function createVerifiedMember(client: ApiClient, email: string, mobile?: s
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri());
-  await Promise.all([User.init(), OtpChallenge.init(), OtpSend.init()]);
+  await Promise.all([Admin.init(), Profile.init(), User.init(), OtpChallenge.init(), OtpSend.init()]);
 }, 60_000);
 
 beforeEach(async () => {
   mailState.codes.length = 0;
-  await Promise.all([User.deleteMany({}), OtpChallenge.deleteMany({}), OtpSend.deleteMany({})]);
+  await Promise.all([
+    Admin.deleteMany({}),
+    Profile.deleteMany({}),
+    User.deleteMany({}),
+    OtpChallenge.deleteMany({}),
+    OtpSend.deleteMany({}),
+  ]);
 });
 
 afterAll(async () => {
@@ -279,5 +287,135 @@ describe("authentication API", () => {
     });
     expect(response.status).toBe(422);
     expect(response.body.code).toBe("ADULTS_ONLY");
+  });
+
+  it("authenticates staff and requires an admin role for every admin API", async () => {
+    const client = await createClient("198.51.100.21");
+    const adminPaths = ["/api/v1/admin/reports", "/api/v1/admin/support-tickets"];
+
+    for (const path of adminPaths) {
+      expect((await client.agent.get(path)).status).toBe(401);
+    }
+
+    const memberEmail = "admin-route-member@example.test";
+    await createVerifiedMember(client, memberEmail);
+    const memberLogin = await post(client, "login", { identity: memberEmail, password: "A-safe-password-2026" });
+    expect(memberLogin.status).toBe(200);
+    for (const path of adminPaths) {
+      const response = await client.agent
+        .get(path)
+        .set("Authorization", `Bearer ${memberLogin.body.accessToken as string}`);
+      expect(response.status).toBe(403);
+    }
+
+    const adminEmail = "staff@example.test";
+    const adminPassword = `Staff-${randomBytes(18).toString("base64url")}`;
+    await Admin.create({
+      name: "Test Staff",
+      email: adminEmail,
+      passwordHash: await hashSecret(adminPassword),
+      role: "SUPPORT",
+      active: true,
+    });
+    const adminLogin = await client.agent
+      .post("/api/v1/admin/auth/login")
+      .set("X-CSRF-Token", client.csrf)
+      .send({ identity: adminEmail, password: adminPassword });
+    expect(adminLogin.status).toBe(200);
+    expect(adminLogin.body.admin.role).toBe("SUPPORT");
+
+    for (const path of adminPaths) {
+      const response = await client.agent
+        .get(path)
+        .set("Authorization", `Bearer ${adminLogin.body.accessToken as string}`);
+      expect(response.status).toBe(200);
+    }
+  });
+
+  it("excludes hidden, inactive, self and mutually blocked profiles while applying privacy fields", async () => {
+    const client = await createClient("198.51.100.22");
+    const makeUser = (number: number, status: "ACTIVE" | "SUSPENDED" = "ACTIVE", blockedUsers: Types.ObjectId[] = []) =>
+      User.create({
+        fullName: `Profile User ${number}`,
+        email: `profile-user-${number}@example.test`,
+        mobile: `+919${String(number).padStart(9, "0")}`,
+        passwordHash: "unused",
+        dateOfBirth: new Date("1990-01-20"),
+        consentAcceptedAt: new Date(),
+        status,
+        blockedUsers,
+      });
+    const viewer = await makeUser(1);
+    const blockedByViewer = await makeUser(2);
+    await User.updateOne({ _id: viewer._id }, { $addToSet: { blockedUsers: blockedByViewer._id } });
+    const blocker = await makeUser(3, "ACTIVE", [viewer._id]);
+    const hiddenOwner = await makeUser(4);
+    const privateOwner = await makeUser(5);
+    const inactiveOwner = await makeUser(6, "SUSPENDED");
+    const visibleOwner = await makeUser(7);
+
+    const makeProfile = (
+      user: typeof viewer,
+      overrides: {
+        status?: "ACTIVE" | "HIDDEN";
+        privacy?: {
+          showProfile?: boolean;
+          showCity?: boolean;
+          showLastActive?: boolean;
+          allowFriendRequests?: boolean;
+        };
+      } = {},
+    ) =>
+      Profile.create({
+        user: user._id,
+        displayName: user.fullName,
+        gender: "WOMAN",
+        city: "Pune",
+        country: "India",
+        status: "ACTIVE",
+        ...overrides,
+      });
+    const ownProfile = await makeProfile(viewer);
+    const blockedProfile = await makeProfile(blockedByViewer);
+    const blockingProfile = await makeProfile(blocker);
+    const hiddenProfile = await makeProfile(hiddenOwner, { status: "HIDDEN" });
+    const privateProfile = await makeProfile(privateOwner, { privacy: { showProfile: false } });
+    const inactiveProfile = await makeProfile(inactiveOwner);
+    const visibleProfile = await makeProfile(visibleOwner, {
+      privacy: { showCity: false, showLastActive: false },
+    });
+
+    const token = signAccessToken({ sub: viewer.id, actor: "user" });
+    const listed = await client.agent.get("/api/v1/profiles?limit=20").set("Authorization", `Bearer ${token}`);
+    expect(listed.status).toBe(200);
+    expect(listed.body.meta.total).toBe(1);
+    expect(listed.body.data).toHaveLength(1);
+    expect(listed.body.data[0].userId).toBe(visibleOwner.id);
+    expect(listed.body.data[0]).not.toHaveProperty("city");
+    expect(listed.body.data[0]).not.toHaveProperty("state");
+    expect(listed.body.data[0]).not.toHaveProperty("lastActiveAt");
+    const privateCitySearch = await client.agent
+      .get("/api/v1/profiles?limit=20&city=Pune")
+      .set("Authorization", `Bearer ${token}`);
+    expect(privateCitySearch.body.meta.total).toBe(0);
+
+    for (const profile of [
+      ownProfile,
+      blockedProfile,
+      blockingProfile,
+      hiddenProfile,
+      privateProfile,
+      inactiveProfile,
+    ]) {
+      const response = await client.agent.get(`/api/v1/profiles/${profile.id}`).set("Authorization", `Bearer ${token}`);
+      expect(response.status).toBe(404);
+    }
+
+    const visibleDetails = await client.agent
+      .get(`/api/v1/profiles/${visibleProfile.id}`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(visibleDetails.status).toBe(200);
+    expect(visibleDetails.body.profile).not.toHaveProperty("city");
+    expect(visibleDetails.body.profile).not.toHaveProperty("lastActiveAt");
   });
 });

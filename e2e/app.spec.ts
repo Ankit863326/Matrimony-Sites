@@ -27,8 +27,14 @@ test("public navigation, bilingual home, screenshots and serious accessibility",
   const settingsResponse = await page.request.get("http://127.0.0.1:5000/api/v1/public/settings");
   expect(settingsResponse.status()).toBe(200);
   const settings = await settingsResponse.json() as { data: { meetingFee: number } };
+  const homepageProfilesPromise = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith("/profiles") && url.searchParams.get("limit") === "3";
+  });
   await page.goto("/");
+  expect((await homepageProfilesPromise).status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Meet thoughtful people in the club." })).toBeVisible();
   await expect(page.getByText("No online service can promise absolute security, but we follow strict safeguards and review them regularly.")).toBeVisible();
   await expect(page.getByText(/Current coordination fee:/)).toContainText(`₹${settings.data.meetingFee.toLocaleString("en-IN")}`);
   await page.screenshot({ path: testInfo.outputPath("home.png"), fullPage: true });
@@ -167,7 +173,10 @@ test("member registration, OTP, login, refresh, logout and password reset", asyn
   const profileResponsePromise = page.waitForResponse((response) => response.url().endsWith("/me/profile"));
   await page.getByRole("button", { name: "Save profile" }).click();
   expect((await profileResponsePromise).status()).toBe(200);
+  await expect(page).toHaveURL(/#home$/);
   await expect(page.locator(".toast.good")).toContainText("Your profile and privacy choices are saved.");
+  await page.evaluate(() => { window.location.hash = "#panel"; });
+  await expect(page.getByRole("heading", { name: "Your space, on your terms." })).toBeVisible();
 
   const photoResponsePromise = page.waitForResponse((response) => response.url().includes("/me/profile/photos"));
   await page.locator('input[type="file"]').setInputFiles({ name: "member.png", mimeType: "image/png", buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) });
@@ -196,12 +205,64 @@ test("member registration, OTP, login, refresh, logout and password reset", asyn
   expect(apiFailures).toEqual([]);
 });
 
-test("admin developer status is visible and connected", async ({ page }, testInfo) => {
-  await page.goto("http://localhost:5174/");
+test("admin route signs in through staff auth and remains separate from member pages", async ({ page }) => {
+  await page.goto("/#login");
+  await expect(page.getByRole("button", { name: "Admin sign in" })).toBeVisible();
+  const memberBodyStyle = await page.locator("body").evaluate((element) => ({
+    background: getComputedStyle(element).backgroundColor,
+    fontSize: getComputedStyle(element).fontSize,
+  }));
+  let adminLoginPath = "";
+  await page.route("**/api/v1/admin/auth/login", async (route) => {
+    adminLoginPath = new URL(route.request().url()).pathname;
+    const body = route.request().postDataJSON() as { identity: string };
+    const successfulLogin = body.identity === "test-admin@example.test";
+    await route.fulfill({
+      status: successfulLogin ? 200 : 401,
+      contentType: "application/json",
+      body: JSON.stringify(successfulLogin
+        ? { accessToken: "test-admin-token", admin: { id: "test-admin", name: "Test Admin", role: "SUPPORT" } }
+        : { error: "Invalid staff sign-in details.", code: "LOGIN_FAILED" }),
+    });
+  });
+  await page.route("**/api/v1/admin/reports**", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ data: [], total: 0, page: 1, limit: 1 }),
+  }));
+  await page.route("**/api/v1/public/status", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ status: "ok", database: { status: "connected", connected: true } }),
+  }));
+  const adminPassword = randomBytes(18).toString("base64url");
+  await page.getByRole("button", { name: "Admin sign in" }).click();
+  await expect(page).toHaveURL(/#admin$/);
+  await expect(page.getByRole("heading", { name: "Sign in to your staff space." })).toBeVisible();
+  await page.locator('[name="identity"]').fill("unknown-staff@example.test");
+  await page.locator('[name="password"]').fill("not-a-real-password");
+  const loginResponsePromise = page.waitForResponse((response) => response.url().endsWith("/admin/auth/login"));
+  await page.getByRole("button", { name: "Sign in as admin" }).click();
+  expect((await loginResponsePromise).status()).toBe(401);
+  expect(adminLoginPath).toBe("/api/v1/admin/auth/login");
+  await expect(page.getByRole("alert")).toContainText("Invalid staff sign-in details");
+  await page.getByRole("button", { name: "Member sign in" }).click();
+  await expect(page).toHaveURL(/#login$/);
+  await page.getByRole("button", { name: "Admin sign in" }).click();
+  await page.locator('[name="identity"]').fill("test-admin@example.test");
+  await page.locator('[name="password"]').fill(adminPassword);
+  await page.getByRole("button", { name: "Sign in as admin" }).click();
+  await expect(page.getByRole("heading", { name: "Staff console is prepared for Phase 2." })).toBeVisible();
   await expect(page.getByRole("status")).toContainText("API status: ok; database connected");
-  const bodyTextSize = await page.locator("body").evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize));
-  expect(bodyTextSize).toBe(testInfo.project.name === "mobile" ? 16 : 17);
+  await expect(page.locator(".admin-role")).toContainText("SUPPORT");
+  await expect(page.locator(".admin-console")).toBeVisible();
+  await page.goto("/#login");
+  await expect(page.locator("header")).toBeVisible();
+  expect(await page.locator("body").evaluate((element) => ({
+    background: getComputedStyle(element).backgroundColor,
+    fontSize: getComputedStyle(element).fontSize,
+  }))).toEqual(memberBodyStyle);
+  expect(await page.locator(".admin-console").count()).toBe(0);
   const violations = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(violations.violations.filter((violation) => violation.impact === "critical" || violation.impact === "serious")).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("admin-status.png"), fullPage: true });
 });

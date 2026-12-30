@@ -29,9 +29,10 @@ api.get("/public/plans", listPlans);
 api.get("/public/categories", listCategories);
 api.get("/public/settings", publicSettings);
 api.get("/profiles", authenticateIfPresent, listProfiles);
-api.get("/profiles/:id", getProfile);
+api.get("/profiles/:id", authenticateIfPresent, getProfile);
 
 api.use(authenticate);
+api.use("/admin", requireAdmin("SUPER_ADMIN", "MANAGER", "SUPPORT"));
 api.get("/me", requireUser, getMe);
 api.put("/me/profile", requireUser, updateMyProfile);
 api.post("/me/profile/photos", requireUser, upload.single("photo"), uploadMyPhoto);
@@ -49,5 +50,5 @@ api.post("/support-tickets", requireUser, createSupportTicket);
 api.get("/support-tickets", requireUser, listMyTickets);
 api.post("/reports", requireUser, reportUser);
 
-api.get("/admin/reports", requireAdmin("SUPER_ADMIN", "MANAGER", "SUPPORT"), asyncHandler(async (req, res) => { const { page, limit, skip } = getPagination(req.query); const [items, total] = await Promise.all([Report.find().populate("reporter reportedUser", "fullName email").sort({ createdAt: -1 }).skip(skip).limit(limit), Report.countDocuments()]); paged(res, items, total, page, limit); }));
-api.get("/admin/support-tickets", requireAdmin("SUPER_ADMIN", "MANAGER", "SUPPORT"), asyncHandler(async (req, res) => { const { page, limit, skip } = getPagination(req.query); const [items, total] = await Promise.all([SupportTicket.find().populate("user", "fullName email").sort({ createdAt: -1 }).skip(skip).limit(limit), SupportTicket.countDocuments()]); paged(res, items, total, page, limit); }));
+api.get("/admin/reports", asyncHandler(async (req, res) => { const { page, limit, skip } = getPagination(req.query); const [items, total] = await Promise.all([Report.find().populate("reporter reportedUser", "fullName email").sort({ createdAt: -1 }).skip(skip).limit(limit), Report.countDocuments()]); paged(res, items, total, page, limit); }));
+api.get("/admin/support-tickets", asyncHandler(async (req, res) => { const { page, limit, skip } = getPagination(req.query); const [items, total] = await Promise.all([SupportTicket.find().populate("user", "fullName email").sort({ createdAt: -1 }).skip(skip).limit(limit), SupportTicket.countDocuments()]); paged(res, items, total, page, limit); }));

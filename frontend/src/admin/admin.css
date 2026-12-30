@@ -1,0 +1,99 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=DM+Sans:wght@400;600&display=swap');
+
+.admin-console,
+.admin-console * {
+  box-sizing: border-box;
+}
+
+.admin-console {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #08090d;
+  color: #f7f3ea;
+  font: 17px/1.6 Arial, sans-serif;
+}
+
+.admin-console main {
+  width: min(720px, 100%);
+  padding: 40px;
+  border: 1px solid #4b3b24;
+  background: #111217;
+}
+
+.admin-console-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.admin-console span {
+  color: #e8bd66;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.admin-console h1 {
+  margin: 20px 0;
+  color: #f7f3ea;
+  font: 600 clamp(32px, 6vw, 52px)/1.1 Georgia, serif;
+}
+
+.admin-console p {
+  max-width: 540px;
+  color: #cfcadb;
+}
+
+.admin-console .api-status {
+  padding-top: 16px;
+  border-top: 1px solid #34313a;
+  font-weight: 700;
+}
+
+.admin-console-actions {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.admin-console .admin-role {
+  color: #cfcadb;
+  font-size: 12px;
+  letter-spacing: .04em;
+}
+
+.admin-console-actions button {
+  padding: 8px 12px;
+  border: 1px solid #e8bd66;
+  background: transparent;
+  color: #e8bd66;
+}
+
+.admin-console-actions button:focus-visible {
+  outline: 2px solid #e8bd66;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .admin-console {
+    font-size: 16px;
+  }
+
+  .admin-console main {
+    padding: 24px;
+  }
+
+  .admin-console-heading {
+    display: block;
+  }
+
+  .admin-console-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+}

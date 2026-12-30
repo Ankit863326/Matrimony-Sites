@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { Types } from "mongoose";
 import { z } from "zod";
 import { Profile, User } from "../models/index.js";
 import { audit } from "../services/audit.service.js";
@@ -18,6 +19,20 @@ function publicProfile(profile: any): Record<string, unknown> {
   const user = p.user && typeof p.user === "object" ? p.user : undefined;
   const privacy = p.privacy || {};
   return { id: String(p._id), displayName: p.displayName.trim().split(/\s+/)[0], gender: p.gender, city: privacy.showCity ? p.city : undefined, state: privacy.showCity ? p.state : undefined, country: p.country, bio: p.bio, interests: p.interests, languages: p.languages, photos: p.photos, preferences: { connectionScope: p.preferences?.connectionScope }, verification: p.verification, lastActiveAt: privacy.showLastActive ? p.lastActiveAt : undefined, age: user?.dateOfBirth ? calculateAge(new Date(user.dateOfBirth)) : undefined, userId: user?._id ? String(user._id) : undefined };
+}
+
+async function excludedProfileUserIds(viewerId?: Types.ObjectId): Promise<string[]> {
+  const [inactiveUserIds, viewer, blockedViewerIds] = await Promise.all([
+    User.distinct("_id", { status: { $ne: "ACTIVE" } }),
+    viewerId ? User.findById(viewerId).select("blockedUsers") : Promise.resolve(null),
+    viewerId ? User.distinct("_id", { blockedUsers: viewerId }) : Promise.resolve([]),
+  ]);
+  const excluded = new Set<string>();
+  for (const id of inactiveUserIds) excluded.add(String(id));
+  if (viewerId) excluded.add(viewerId.toString());
+  for (const id of viewer?.blockedUsers ?? []) excluded.add(String(id));
+  for (const id of blockedViewerIds) excluded.add(String(id));
+  return [...excluded];
 }
 
 export const getMe = asyncHandler(async (req, res) => {
@@ -40,10 +55,20 @@ export const uploadMyPhoto = asyncHandler(async (req: Request, res: Response) =>
 
 export const listProfiles = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query); const gender = typeof req.query.gender === "string" ? req.query.gender : undefined; const city = typeof req.query.city === "string" ? req.query.city : undefined; const scope = typeof req.query.scope === "string" ? req.query.scope : undefined; const interest = typeof req.query.interest === "string" ? req.query.interest : undefined; const search = typeof req.query.q === "string" ? req.query.q : undefined;
-  const user = req.userId ? await User.findById(req.userId).select("blockedUsers") : null;
-  const filter: Record<string, unknown> = { status: "ACTIVE" }; if (gender) filter.gender = gender; if (city) filter.city = new RegExp(`^${city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"); if (scope && ["DOMESTIC", "INTERNATIONAL", "BOTH"].includes(scope)) filter["preferences.connectionScope"] = { $in: [scope, "BOTH"] }; if (interest) filter.interests = new RegExp(`^${interest.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"); if (search) filter.$text = { $search: search }; const excludedUsers = user ? [...user.blockedUsers, user._id] : []; if (excludedUsers.length) filter.user = { $nin: excludedUsers };
-  const [profiles, total] = await Promise.all([Profile.find(filter).populate("user", "dateOfBirth").sort(search ? { score: { $meta: "textScore" } } : { lastActiveAt: -1 }).skip(skip).limit(limit), Profile.countDocuments(filter)]);
+  const excludedUsers = await excludedProfileUserIds(req.userId);
+  const filter: Record<string, unknown> = { status: "ACTIVE", "privacy.showProfile": { $ne: false }, user: { $nin: excludedUsers } }; if (gender) filter.gender = gender; if (city) { filter.city = new RegExp(`^${city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"); filter["privacy.showCity"] = { $ne: false }; } if (scope && ["DOMESTIC", "INTERNATIONAL", "BOTH"].includes(scope)) filter["preferences.connectionScope"] = { $in: [scope, "BOTH"] }; if (interest) filter.interests = new RegExp(`^${interest.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"); if (search) filter.$text = { $search: search };
+  const [profiles, total] = await Promise.all([Profile.find(filter).populate("user", "dateOfBirth").sort(search ? { score: { $meta: "textScore" } } : { createdAt: -1 }).skip(skip).limit(limit), Profile.countDocuments(filter)]);
   paged(res, profiles.map(publicProfile), total, page, limit);
 });
 
-export const getProfile = asyncHandler(async (req, res) => { const profile = await Profile.findOne({ _id: req.params.id, status: "ACTIVE" }).populate("user", "dateOfBirth"); if (!profile) throw new AppError(404, "Profile not found.", "PROFILE_NOT_FOUND"); res.json({ profile: publicProfile(profile) }); });
+export const getProfile = asyncHandler(async (req, res) => {
+  const excludedUsers = await excludedProfileUserIds(req.userId);
+  const profile = await Profile.findOne({
+    _id: req.params.id,
+    status: "ACTIVE",
+    "privacy.showProfile": { $ne: false },
+    user: { $nin: excludedUsers },
+  }).populate("user", "dateOfBirth");
+  if (!profile) throw new AppError(404, "Profile not found.", "PROFILE_NOT_FOUND");
+  res.json({ profile: publicProfile(profile) });
+});

@@ -22,8 +22,7 @@ const schema = z.object({
   SMTP_PASS: z.preprocess(blankToUndefined, z.string().min(1).optional()),
   EMAIL_FROM: z.preprocess(blankToUndefined, z.string().email().optional()),
   CLIENT_URL: z.string().url().default("http://localhost:5173"),
-  ADMIN_URL: z.string().url().default("http://localhost:5174"),
-  CORS_ALLOWED_ORIGINS: z.string().default("http://localhost:5173,http://localhost:5174"),
+  CORS_ALLOWED_ORIGINS: z.string().default("http://localhost:5173"),
   COOKIE_DOMAIN: z.preprocess(blankToUndefined, z.string().optional()),
   SUPPORT_WHATSAPP: z.string().url().default("https://wa.me/910000000000"),
   CLOUDINARY_CLOUD_NAME: z.preprocess(blankToUndefined, z.string().optional()),
@@ -52,7 +51,6 @@ export const isSmtpConfigured = configuredSmtpFields.length === smtpFields.lengt
 export const allowedOrigins = [
   ...new Set([
     env.CLIENT_URL,
-    env.ADMIN_URL,
     ...env.CORS_ALLOWED_ORIGINS.split(",")
       .map((origin) => origin.trim())
       .filter(Boolean),

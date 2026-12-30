@@ -73,6 +73,13 @@ async function mockAuthApi(page: Page, credentials: { email: string; password: s
       body: JSON.stringify({ data: { siteName: "Lovely Friendship Club", meetingFee: 499 } }),
     });
   });
+  await page.route("**/api/v1/profiles**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [], meta: { page: 1, limit: 3, total: 0, pages: 0 } }),
+    });
+  });
   return {
     wasLoginAccepted: () => loginAccepted,
     logoutCount: () => logoutCount,
@@ -232,6 +239,58 @@ test("shows a clear error when the sign-in service is unavailable", async ({ pag
   await page.getByLabel("Password", { exact: true }).fill("not-a-secret-test-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("The sign-in service is unavailable");
+});
+
+test("keeps the profile form open and shows an error when saving fails", async ({ page }) => {
+  const password = randomBytes(18).toString("base64url");
+  await page.route("**/api/v1/auth/csrf", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ csrfToken: "browser-test-csrf" }),
+    }),
+  );
+  await page.route("**/api/v1/auth/login", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ accessToken: "browser-test-access-token" }),
+    }),
+  );
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ user: { isEmailVerified: true }, profile: null }),
+    }),
+  );
+  await page.route("**/api/v1/me/membership", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ isActive: false, expiresAt: null }),
+    }),
+  );
+  await page.route("**/api/v1/me/profile", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Profile save failed.", code: "SERVER_UNAVAILABLE" }),
+    }),
+  );
+  await page.goto("/#login");
+  await page.getByLabel("Email or mobile").fill(`profile-save-${randomUUID()}@example.test`);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your space, on your terms." })).toBeVisible();
+  await page.locator('[name="displayName"]').fill("Test Member");
+  await page.locator('[name="city"]').fill("Pune");
+  const saveResponse = page.waitForResponse((response) => response.url().endsWith("/me/profile"));
+  await page.getByRole("button", { name: "Save profile" }).click();
+  expect((await saveResponse).status()).toBe(503);
+  await expect(page).toHaveURL(/#panel$/);
+  await expect(page.getByRole("button", { name: "Save profile" })).toBeVisible();
+  await expect(page.locator(".toast.bad")).toContainText("Profile save failed.");
 });
 
 let userId: string | null = null;
