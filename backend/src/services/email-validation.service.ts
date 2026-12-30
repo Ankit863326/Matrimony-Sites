@@ -1,8 +1,10 @@
 import { resolveMx } from "node:dns/promises";
 import type { MxRecord } from "node:dns";
-import disposableDomains from "disposable-email-domains";
+import { createRequire } from "node:module";
 import { AppError } from "../utils/http.js";
 
+const require = createRequire(import.meta.url);
+const disposableDomains: readonly string[] = require("disposable-email-domains");
 const disposableDomainSet = new Set(disposableDomains.map((domain) => domain.toLowerCase()));
 type MxResolver = (domain: string) => Promise<MxRecord[]>;
 
